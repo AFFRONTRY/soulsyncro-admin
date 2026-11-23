@@ -449,6 +449,8 @@
   tr.total td { font-weight: 700; border-top: 2px solid var(--trait); }
   input.prix { width: 96px; min-height: 30px; padding: 4px 7px; text-align: right; font-variant-numeric: tabular-nums; }
   input.poste { min-height: 30px; padding: 4px 7px; min-width: 170px; }
+  /* 0238 : « F par mois » ou « F par an », sous le prix d'une charge fixe. */
+  select.periode { display: block; margin-top: 3px; min-height: 26px; padding: 2px 5px; font-size: 11px; width: 96px; }
 
   /* ---- Les courbes --------------------------------------------------- */
   .courbe { position: relative; }
@@ -3890,11 +3892,17 @@
     var lignesCharges = (c.charges || []).map(function (ch) {
       var volume = ch.genre === 'unite'
         ? nb(ch.volume) + ' ' + (NOMS_MESURES[ch.mesure] || '') + (Number(ch.volume) > 1 ? 's' : '') + '<span class="secondaire">mesuré</span>'
-        : '<span class="discret">par mois</span>';
+        // 0238 : une charge payée à l'année compte pour un douzième chaque mois.
+        : '<span class="discret">' + (ch.periode === 'an' ? 'un douzième par mois' : 'par mois') + '</span>';
+      var unitePrix = ch.genre === 'fixe'
+        ? '<select class="periode" data-periode id="periode-' + ech(ch.id) + '" aria-label="Le prix est payé">' +
+            '<option value="mois"' + (ch.periode === 'an' ? '' : ' selected') + '>F par mois</option>' +
+            '<option value="an"' + (ch.periode === 'an' ? ' selected' : '') + '>F par an</option></select>'
+        : '<span class="secondaire">F par ' + (NOMS_MESURES[ch.mesure] || 'unité') + '</span>';
       return '<tr data-charge="' + ech(ch.id) + '">' +
         '<td><input class="poste" id="poste-' + ech(ch.id) + '" data-champ="poste" value="' + ech(ch.poste) + '" maxlength="80" aria-label="Nom du poste"></td>' +
         '<td class="n"><input class="prix" id="prix-' + ech(ch.id) + '" data-champ="prix" type="number" min="0" step="' + (ch.genre === 'fixe' ? 250 : 0.1) +
-          '" value="' + ech(ch.prix) + '" aria-label="Prix"><span class="secondaire">' + (ch.genre === 'fixe' ? 'F par mois' : 'F par ' + (NOMS_MESURES[ch.mesure] || 'unité')) + '</span></td>' +
+          '" value="' + ech(ch.prix) + '" aria-label="Prix">' + unitePrix + '</td>' +
         '<td class="n">' + volume + '</td><td class="n">' + fcfa(ch.montant) + '</td>' +
         '<td class="n"><button type="button" class="sobre petit" data-action="retirer-charge" data-nom="' + ech(ch.poste) + '" aria-label="Retirer ' + ech(ch.poste) + '">✕</button></td></tr>';
     });
@@ -3905,7 +3913,7 @@
       lignesCharges.join('') + '<tr class="total"><td>Total</td><td></td><td></td><td class="n">' + fcfa(charges) + '</td><td></td></tr></tbody></table></div>' +
       '<form class="formulaire-charge" id="formCharge">' +
         '<label for="chPoste">Nouvelle charge<input id="chPoste" maxlength="80" placeholder="Ex. : loyer du bureau"></label>' +
-        '<label class="court" for="chGenre">Type<select id="chGenre"><option value="fixe">Fixe, par mois</option><option value="unite">À l\'unité</option></select></label>' +
+        '<label class="court" for="chGenre">Type<select id="chGenre"><option value="fixe">Fixe, par mois</option><option value="fixe_an">Fixe, par an</option><option value="unite">À l\'unité</option></select></label>' +
         '<label class="court" for="chMesure" hidden id="chMesureBloc">Compte<select id="chMesure"><option value="images">Images analysées</option><option value="codes_whatsapp">Codes WhatsApp</option><option value="emails">E-mails</option><option value="secondes_video">Secondes de vidéo</option></select></label>' +
         '<label class="court" for="chPrix">Prix (F)<input id="chPrix" type="number" min="0" step="0.1" value="0"></label>' +
         '<button type="submit">Ajouter</button></form></div></div>' +
@@ -3962,6 +3970,17 @@
     $('chMesureBloc').hidden = e.target.value !== 'unite';
   });
 
+  // 0238 : « F par mois » ou « F par an », pour une charge fixe.
+  $('contenuCouts').addEventListener('change', async function (e) {
+    if (!e.target.hasAttribute('data-periode')) return;
+    var r = await sb.rpc('regler_periode_charge', {
+      p_id: e.target.closest('[data-charge]').getAttribute('data-charge'), p_periode: e.target.value
+    });
+    if (r.error) { poserEtat('etatCouts', 'critique', expliquerErreur(r.error.message)); return; }
+    poserEtat('etatCouts', 'calme', 'Charge enregistrée.');
+    chargerCouts();
+  });
+
   $('contenuCouts').addEventListener('submit', async function (e) {
     if (e.target.id !== 'formCharge') return;
     e.preventDefault();
@@ -3972,10 +3991,21 @@
       poserEtat('etatCouts', 'critique', 'Donne un nom à la charge et un prix positif.');
       return;
     }
+    // « Fixe, par an » : une charge fixe, puis sa période (0238).
+    var annuelle = genre === 'fixe_an';
+    if (annuelle) genre = 'fixe';
     var r = await sb.rpc('ajouter_charge', {
       p_poste: poste, p_genre: genre, p_prix: prix, p_mesure: genre === 'unite' ? $('chMesure').value : null
     });
     if (r.error) { poserEtat('etatCouts', 'critique', expliquerErreur(r.error.message)); return; }
+    if (annuelle) {
+      var rp = await sb.rpc('regler_periode_charge', { p_id: r.data, p_periode: 'an' });
+      if (rp.error) {
+        poserEtat('etatCouts', 'critique', 'Charge ajoutée, mais comptée par mois : choisis « F par an » sur sa ligne. ' + expliquerErreur(rp.error.message));
+        chargerCouts();
+        return;
+      }
+    }
     poserEtat('etatCouts', 'calme', 'Charge ajoutée.');
     chargerCouts();
   });
