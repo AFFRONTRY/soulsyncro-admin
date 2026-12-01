@@ -791,6 +791,9 @@
         <li><button type="button" class="onglet" data-onglet="fichiers"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l5 5v13H6zM14 3v6h6"/></svg><span>Fichiers</span></button></li>
         <li><button type="button" class="onglet" data-onglet="maintenance"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><span>Maintenance</span><span class="compte" id="compte-maintenance" hidden>EN COURS</span></button></li>
       </ul></div>
+      <div class="groupe"><h2>Contenu</h2><ul>
+        <li><button type="button" class="onglet" data-onglet="questions"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M10 9a2 2 0 1 1 2.5 1.9c-.3.1-.5.4-.5.7V12m0 2.5h.01"/></svg><span>Questions du Fil</span><span class="compte" id="compte-questions" hidden>À COMPLÉTER</span></button></li>
+      </ul></div>
       <div class="groupe"><h2>Commerce</h2><ul>
         <li><button type="button" class="onglet" data-onglet="annonces"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 0 1 0 6"/></svg><span>Annonces</span></button></li>
       </ul></div>
@@ -996,6 +999,76 @@
         <button type="button" class="sobre" id="mntEnregistrer" hidden>Enregistrer le message</button>
       </div>
     </form>
+  </div>
+
+  <!--
+    Les questions du Fil (0243, 0245, 1er décembre 2026). Une carte tous les
+    trois jours dans le Fil de l'application : A ou B, ou vrai ou faux. Une
+    question commencée ne se modifie plus et ne se retire plus.
+  -->
+  <div class="page" data-panneau="questions" hidden>
+    <div class="panneau-tete">
+      <span class="grandit"></span>
+      <button type="button" class="sobre petit" id="nouvelleQuestion">Nouvelle question</button>
+      <button type="button" class="sobre petit" id="actualiserQuestions">Actualiser</button>
+    </div>
+    <div class="panneau-etat" id="etatQuestions"></div>
+    <p class="reponse" id="questionsVerdict"></p>
+
+    <form class="carte" id="formQuestion" hidden novalidate>
+      <h2 id="formQuestionTitre">Nouvelle question</h2>
+      <p class="discret">
+        Elle s'affiche dans le Fil de tous les inscrits pendant sa période, après
+        la première publication. Personne ne voit la réponse des autres, seulement
+        les totaux, après avoir répondu. Une fois commencée, elle ne se modifie plus.
+      </p>
+
+      <label for="qForme">Forme</label>
+      <select id="qForme">
+        <option value="choix">A ou B</option>
+        <option value="vrai_faux">Vrai ou faux</option>
+      </select>
+
+      <label for="qQuestionFr">Question en français <span class="discret">(200 signes au plus)</span></label>
+      <textarea id="qQuestionFr" maxlength="200" rows="2" required></textarea>
+      <label for="qQuestionEn">Question en anglais</label>
+      <textarea id="qQuestionEn" maxlength="200" rows="2" required></textarea>
+
+      <div id="qBlocChoix">
+        <div class="deux-champs">
+          <div><label for="qAFr">Réponse A en français</label><input id="qAFr" maxlength="60"></div>
+          <div><label for="qAEn">Réponse A en anglais</label><input id="qAEn" maxlength="60"></div>
+        </div>
+        <div class="deux-champs">
+          <div><label for="qBFr">Réponse B en français</label><input id="qBFr" maxlength="60"></div>
+          <div><label for="qBEn">Réponse B en anglais</label><input id="qBEn" maxlength="60"></div>
+        </div>
+      </div>
+
+      <div id="qBlocVraiFaux" hidden>
+        <label for="qBonne">Bonne réponse</label>
+        <select id="qBonne">
+          <option value="a">Vrai</option>
+          <option value="b">Faux</option>
+        </select>
+        <label for="qExplFr">Explication en français <span class="discret">(montrée après la réponse, 300 signes au plus)</span></label>
+        <textarea id="qExplFr" maxlength="300" rows="2"></textarea>
+        <label for="qExplEn">Explication en anglais</label>
+        <textarea id="qExplEn" maxlength="300" rows="2"></textarea>
+      </div>
+
+      <div class="deux-champs">
+        <div><label for="qDebut">Début <span class="discret">(heure de cet ordinateur)</span></label><input id="qDebut" type="datetime-local" required></div>
+        <div><label for="qFin">Fin</label><input id="qFin" type="datetime-local" required></div>
+      </div>
+
+      <div class="fiche-actions">
+        <button type="submit" id="qEnregistrer">Enregistrer</button>
+        <button type="button" class="sobre" id="qAnnuler">Annuler</button>
+      </div>
+    </form>
+
+    <div id="listeQuestions"></div>
   </div>
 
   <!--
@@ -3025,6 +3098,229 @@
   $('actualiserMaintenance').addEventListener('click', chargerMaintenance);
 
   /* ---------------------------------------------------------------------
+     Onglet — Questions du Fil (0243, 0245)
+     ---------------------------------------------------------------------
+
+     Une carte tous les trois jours dans le Fil. La base refuse deux
+     questions qui se chevauchent, et toute modification d'une question
+     commencée : ses réponses ont été données à ce texte-là. « À COMPLÉTER »
+     s'allume dans la barre latérale quand il reste moins d'une semaine de
+     questions, comme « EN COURS » pour la maintenance.
+  */
+  var questionsChargees = [];
+  var SEMAINE_MS = 7 * 24 * 3600 * 1000;
+  var TROIS_JOURS_MS = 3 * 24 * 3600 * 1000;
+
+  function dateHeure(iso) {
+    return new Date(iso).toLocaleString('fr-FR', {
+      day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  /** La fin de la dernière question encore à venir ou en cours, ou 0. */
+  function finDuCalendrier(liste) {
+    var maintenant = Date.now();
+    return liste.reduce(function (fin, q) {
+      var f = new Date(q.fin).getTime();
+      return f > maintenant && f > fin ? f : fin;
+    }, 0);
+  }
+
+  function poserPastilleQuestions(liste) {
+    var fin = finDuCalendrier(liste);
+    var pastille = $('compte-questions');
+    pastille.hidden = fin - Date.now() >= SEMAINE_MS;
+    pastille.setAttribute('aria-label', fin ? "Moins d'une semaine de questions" : 'Aucune question à venir');
+  }
+
+  function verdictQuestions(liste) {
+    var fin = finDuCalendrier(liste);
+    if (!fin) {
+      return verdict('critique', "Aucune question à venir : le Fil n'a plus de carte. « Nouvelle question » en pose une.");
+    }
+    var texte = "Questions prévues jusqu'au " + dateHeure(new Date(fin).toISOString()) + '.';
+    return fin - Date.now() < SEMAINE_MS
+      ? verdict('alerte', texte + " Il en reste moins d'une semaine : pense à en ajouter.")
+      : verdict('calme', texte);
+  }
+
+  /** L'état dit en mots, jamais par la seule couleur. */
+  function etatQuestion(q) {
+    var m = Date.now();
+    if (new Date(q.fin).getTime() <= m) return '<span class="discret">Terminée</span>';
+    if (new Date(q.debut).getTime() <= m) return '<span class="pastille-attention">✓ En cours</span>';
+    return '<span class="discret">À venir</span>';
+  }
+
+  function ficheQuestion(q) {
+    var aVenir = new Date(q.debut).getTime() > Date.now();
+    var vf = q.genre === 'vrai_faux';
+    var a = Number(q.total_a) || 0;
+    var b = Number(q.total_b) || 0;
+    var total = a + b;
+    var part = function (n) { return total ? Math.round(n * 100 / total) + ' %' : '—'; };
+    var reponses = vf
+      ? '<p>Bonne réponse : <strong>' + (q.bonne_reponse === 'a' ? 'Vrai' : 'Faux') + '</strong></p>' +
+        '<p class="discret">' + ech(q.explication_fr) + '</p>'
+      : '<p>A · ' + ech(q.choix_a_fr) + '<br>B · ' + ech(q.choix_b_fr) + '</p>';
+    var chiffres = total
+      ? '<p class="chiffres-annonce">' + nb(total) + ' ' + ech(accord(total, 'réponse', 'réponses')) + ' · ' +
+        (vf ? 'Vrai ' : 'A ') + part(a) + ' · ' + (vf ? 'Faux ' : 'B ') + part(b) + '</p>'
+      : '';
+    return '<div class="carte fiche">' +
+      '<div class="fiche-tete"><span class="etiquette">' + (vf ? 'Vrai ou faux' : 'A ou B') + '</span>' +
+        etatQuestion(q) + '</div>' +
+      '<p class="discret">Du ' + ech(dateHeure(q.debut)) + ' au ' + ech(dateHeure(q.fin)) + '</p>' +
+      '<div class="fiche-contenu" style="margin-top:8px"><strong>' + ech(q.question_fr) + '</strong></div>' +
+      reponses + chiffres +
+      (aVenir ? '<div class="fiche-actions">' +
+        '<button type="button" class="sobre" data-action="modifier" data-id="' + q.id + '">Modifier</button>' +
+        '<button type="button" class="danger" data-action="retirer" data-id="' + q.id + '">Retirer</button>' +
+      '</div>' : '') +
+    '</div>';
+  }
+
+  async function chargerQuestions() {
+    $('actualiserQuestions').disabled = true;
+    try {
+      var r = await sb.rpc('questions_a_regler');
+      if (r.error) {
+        poserEtat('etatQuestions', 'critique', r.error.code === '42501'
+          ? "Ce compte n'est pas modérateur." : expliquerErreur(r.error.message));
+        return;
+      }
+      questionsChargees = r.data || [];
+      poserPastilleQuestions(questionsChargees);
+      $('questionsVerdict').innerHTML = verdictQuestions(questionsChargees);
+      $('listeQuestions').innerHTML = questionsChargees.length
+        ? questionsChargees.map(ficheQuestion).join('')
+        : '<p class="fiche-vide">Aucune question. « Nouvelle question » en pose une.</p>';
+    } catch (cause) {
+      poserEtat('etatQuestions', 'critique', String(cause));
+    } finally {
+      $('actualiserQuestions').disabled = false;
+      chargesOnglets.questions = true;
+    }
+  }
+
+  function montrerForme() {
+    var vf = $('qForme').value === 'vrai_faux';
+    $('qBlocChoix').hidden = vf;
+    $('qBlocVraiFaux').hidden = !vf;
+  }
+  $('qForme').addEventListener('change', montrerForme);
+
+  /**
+   * Une question neuve commence où finit la dernière, ou demain à 10 h, et
+   * dure trois jours : c'est le rythme décidé le 1er décembre 2026.
+   */
+  function ouvrirQuestion(q) {
+    var f = $('formQuestion');
+    f.dataset.id = q ? q.id : '';
+    $('formQuestionTitre').textContent = q ? 'Modifier la question' : 'Nouvelle question';
+    $('qForme').value = q ? q.genre : 'choix';
+    $('qQuestionFr').value = q ? q.question_fr : '';
+    $('qQuestionEn').value = q ? q.question_en : '';
+    $('qAFr').value = q && q.choix_a_fr ? q.choix_a_fr : '';
+    $('qAEn').value = q && q.choix_a_en ? q.choix_a_en : '';
+    $('qBFr').value = q && q.choix_b_fr ? q.choix_b_fr : '';
+    $('qBEn').value = q && q.choix_b_en ? q.choix_b_en : '';
+    $('qBonne').value = q && q.bonne_reponse ? q.bonne_reponse : 'b';
+    $('qExplFr').value = q && q.explication_fr ? q.explication_fr : '';
+    $('qExplEn').value = q && q.explication_en ? q.explication_en : '';
+    var debut;
+    if (q) {
+      debut = new Date(q.debut);
+    } else {
+      var fin = finDuCalendrier(questionsChargees);
+      if (fin) {
+        debut = new Date(fin);
+      } else {
+        debut = new Date();
+        debut.setDate(debut.getDate() + 1);
+        debut.setHours(10, 0, 0, 0);
+      }
+    }
+    $('qDebut').value = versChampDate(debut.toISOString());
+    $('qFin').value = versChampDate(q ? q.fin : new Date(debut.getTime() + TROIS_JOURS_MS).toISOString());
+    montrerForme();
+    f.hidden = false;
+    $('qQuestionFr').focus();
+  }
+
+  $('nouvelleQuestion').addEventListener('click', function () { ouvrirQuestion(null); });
+  $('qAnnuler').addEventListener('click', function () { $('formQuestion').hidden = true; });
+  $('actualiserQuestions').addEventListener('click', chargerQuestions);
+
+  // Un refus de la base (22023) porte une phrase écrite pour l'exploitant :
+  // elle s'affiche telle quelle, au lieu du message générique.
+  function phraseDeRefus(erreur) {
+    return erreur.code === '22023' ? erreur.message : expliquerErreur(erreur.message);
+  }
+
+  $('formQuestion').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var f = $('formQuestion');
+    var vf = $('qForme').value === 'vrai_faux';
+    if (!$('qDebut').value || !$('qFin').value) {
+      poserEtat('etatQuestions', 'critique', 'Choisis le début et la fin.');
+      return;
+    }
+    $('qEnregistrer').disabled = true;
+    try {
+      var r = await sb.rpc('poser_question_du_fil', {
+        p_id: f.dataset.id || null,
+        p_genre: $('qForme').value,
+        p_question_fr: $('qQuestionFr').value,
+        p_question_en: $('qQuestionEn').value,
+        p_choix_a_fr: vf ? null : $('qAFr').value,
+        p_choix_a_en: vf ? null : $('qAEn').value,
+        p_choix_b_fr: vf ? null : $('qBFr').value,
+        p_choix_b_en: vf ? null : $('qBEn').value,
+        p_bonne_reponse: vf ? $('qBonne').value : null,
+        p_explication_fr: vf ? $('qExplFr').value : null,
+        p_explication_en: vf ? $('qExplEn').value : null,
+        p_debut: new Date($('qDebut').value).toISOString(),
+        p_fin: new Date($('qFin').value).toISOString()
+      });
+      if (r.error) {
+        poserEtat('etatQuestions', 'critique', phraseDeRefus(r.error));
+        return;
+      }
+      f.hidden = true;
+      poserEtat('etatQuestions', 'calme', 'Question enregistrée.');
+      await chargerQuestions();
+    } catch (cause) {
+      poserEtat('etatQuestions', 'critique', String(cause));
+    } finally {
+      $('qEnregistrer').disabled = false;
+    }
+  });
+
+  $('listeQuestions').addEventListener('click', async function (e) {
+    var bouton = e.target.closest('button[data-action]');
+    if (!bouton) return;
+    var id = bouton.getAttribute('data-id');
+    var q = questionsChargees.find(function (x) { return x.id === id; });
+    if (!q) return;
+    if (bouton.getAttribute('data-action') === 'modifier') {
+      ouvrirQuestion(q);
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!confirm('Retirer « ' + q.question_fr + " » ? Sa période restera vide tant que tu n'en poses pas une autre.")) return;
+    bouton.disabled = true;
+    var r = await sb.rpc('retirer_question_du_fil', { p_id: id });
+    if (r.error) {
+      bouton.disabled = false;
+      poserEtat('etatQuestions', 'critique', phraseDeRefus(r.error));
+      return;
+    }
+    poserEtat('etatQuestions', 'calme', 'Question retirée.');
+    await chargerQuestions();
+  });
+
+  /* ---------------------------------------------------------------------
      Onglet — Fichiers orphelins
      --------------------------------------------------------------------- */
   async function chargerFichiers() {
@@ -3547,6 +3843,7 @@
     plantages: { titre: 'Plantages', sous: 'Groupés par empreinte : une erreur, une ligne.' },
     fichiers: { titre: 'Fichiers', sous: "La file d'effacement, vidée chaque nuit à 5 h 09." },
     maintenance: { titre: 'Maintenance', sous: "Mettre l'application en pause, sans nouvelle compilation." },
+    questions: { titre: 'Questions du Fil', sous: 'Une carte tous les trois jours dans le Fil : A ou B, ou vrai ou faux.' },
     annonces: { titre: 'Annonces', sous: 'Vendues au forfait, à la semaine et par ville.' },
     parametres: { titre: 'Paramètres', sous: 'Ton compte de modération : mot de passe et double vérification.' }
   };
@@ -4267,6 +4564,7 @@
     plantages: chargerPlantages,
     fichiers: chargerFichiers,
     maintenance: chargerMaintenance,
+    questions: chargerQuestions,
     annonces: chargerAnnonces,
     couts: chargerCouts,
     serveurs: chargerServeurs,
@@ -4451,6 +4749,10 @@
       // maintenance oubliée allumée ferme l'application à tout le monde.
       sb.rpc('maintenance_a_regler').then(function (m) {
         if (!m.error && m.data && m.data[0]) $('compte-maintenance').hidden = !m.data[0].active;
+      });
+      // « À COMPLÉTER » aussi : un calendrier qui s'épuise laisse le Fil sans carte.
+      sb.rpc('questions_a_regler').then(function (q) {
+        if (!q.error) poserPastilleQuestions(q.data || []);
       });
 
       $('horodatage').textContent = 'Mis à jour à ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
