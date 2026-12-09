@@ -7,7 +7,7 @@
   à la main : « npm run csp:tableau » après chaque retouche de cette page, sinon
   elle s'ouvre BLANCHE. Voir scripts/csp-tableau.ts.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Smhx2E5/Hn0zHdHHOz9BDfKYXNaiyWa4ocANHb3SNKU=' 'sha256-LmbeIZvZzmCSBpZMLuh3ag7C9VDm0dm68acXUAezz0A=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://pezfgziqkqhoyazlrxrd.supabase.co; img-src 'self' data: https://pezfgziqkqhoyazlrxrd.supabase.co; media-src blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Smhx2E5/Hn0zHdHHOz9BDfKYXNaiyWa4ocANHb3SNKU=' 'sha256-DkIhpjk5Tc6zk0dRCCHhh6VLJYRADx5i93xu1Fq2PG0=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://pezfgziqkqhoyazlrxrd.supabase.co; img-src 'self' data: https://pezfgziqkqhoyazlrxrd.supabase.co; media-src blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Tableau de Bord- SoulSyncro</title>
@@ -1283,7 +1283,20 @@
   var URL_PROJET = 'https://pezfgziqkqhoyazlrxrd.supabase.co';
   var CLE_PUBLIABLE = 'sb_publishable_39J3VhPk3bhiDKkkzEVisw_G_Nu_IA1';
 
-  var sb = supabase.createClient(URL_PROJET, CLE_PUBLIABLE);
+  /*
+    Toute réponse « interdit » (403) d'une fonction de la base passe par
+    `verifierLaSession` : c'est le seul endroit que traversent les quarante
+    appels de cette page.
+  */
+  var sb = supabase.createClient(URL_PROJET, CLE_PUBLIABLE, {
+    global: {
+      fetch: async function (adresse, options) {
+        var reponse = await fetch(adresse, options);
+        if (reponse.status === 403 && String(adresse).indexOf('/rest/v1/rpc/') !== -1) verifierLaSession();
+        return reponse;
+      }
+    }
+  });
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------------------------------------------------------------------
@@ -5033,6 +5046,28 @@
   }
 
   /*
+    Douze heures après la connexion, la BASE refuse tout (0255) : fermer
+    l'onglet sans « Se déconnecter » ne laisse plus une session en vie. Sans
+    ceci, chaque onglet afficherait « Ce compte n'est pas modérateur », ce qui
+    est faux. On demande donc à la base si la session vaut encore, et sinon on
+    revient à l'écran de connexion.
+  */
+  var MESSAGE_SESSION_FINIE =
+    "Reconnecte-toi : une session dure 12 heures au plus, et seul un modérateur entre ici.";
+  var verificationEnCours = false;
+
+  async function verifierLaSession() {
+    if (verificationEnCours) return;
+    verificationEnCours = true;
+    try {
+      var r = await sb.rpc('est_moderateur');
+      if (!r.error && r.data === false) await fermerLaSession('local', MESSAGE_SESSION_FINIE);
+    } finally {
+      verificationEnCours = false;
+    }
+  }
+
+  /*
     ---------------------------------------------------------------------------
     Douze heures sans un geste, et la session se ferme
     ---------------------------------------------------------------------------
@@ -5050,9 +5085,8 @@
 
     ⚠️ **C'est une garde du navigateur, pas du serveur.** Elle ferme une page
     oubliée, et elle rend la session inutilisable une fois fermée, puisque la
-    déconnexion la révoque chez Supabase. Elle n'empêche pas quelqu'un qui lit
-    le stockage du navigateur AVANT d'ouvrir la page d'y prendre la session :
-    seule la limite du forfait Pro le ferait.
+    déconnexion la révoque chez Supabase. La limite tenue par la base est juste
+    au-dessus (0255) : douze heures après la connexion, quoi qu'il arrive.
   */
   var INACTIVITE_MAX_MS = 12 * 3600 * 1000;
   var CLE_DERNIER_GESTE = 'soulsyncro.admin.dernierGeste';
