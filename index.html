@@ -7,7 +7,7 @@
   à la main : « npm run csp:tableau » après chaque retouche de cette page, sinon
   elle s'ouvre BLANCHE. Voir scripts/csp-tableau.ts.
 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Smhx2E5/Hn0zHdHHOz9BDfKYXNaiyWa4ocANHb3SNKU=' 'sha256-DkIhpjk5Tc6zk0dRCCHhh6VLJYRADx5i93xu1Fq2PG0=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://pezfgziqkqhoyazlrxrd.supabase.co; img-src 'self' data: https://pezfgziqkqhoyazlrxrd.supabase.co; media-src blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Smhx2E5/Hn0zHdHHOz9BDfKYXNaiyWa4ocANHb3SNKU=' 'sha256-hVrBx+UK2kdrnR1Ahu90na5lzCHVhmN287wJLLv/IAw=' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src https://pezfgziqkqhoyazlrxrd.supabase.co; img-src 'self' data: https://pezfgziqkqhoyazlrxrd.supabase.co; media-src blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Tableau de Bord- SoulSyncro</title>
@@ -946,7 +946,19 @@
       <button type="button" class="sobre petit" id="actualiserSuspects">Actualiser</button>
     </div>
     <div class="panneau-etat" id="etatSuspects"></div>
-    <div id="listeSuspects"></div>
+
+    <!-- 0263 : côte à côte, comme l'onglet Images ; l'une sous l'autre sous 1 100 points. -->
+    <div class="grille">
+      <div class="p6">
+        <h2 class="question">Classés par score</h2>
+        <div id="listeSuspects"></div>
+      </div>
+      <div class="p6">
+        <h2 class="question">Même image sur plusieurs comptes</h2>
+        <p class="discret">Une photo identique, octet pour octet, déposée par plusieurs comptes. Une même personne peut en avoir deux : c'est permis, ce n'est pas une preuve.</p>
+        <div id="listeImagesEnDouble"></div>
+      </div>
+    </div>
   </div>
 
   <div class="page" data-panneau="plantages" hidden>
@@ -2089,8 +2101,6 @@
       '<div class="tuiles">' +
       tuile('abonnés VIP', nb(a.abonnes_vip)) +
       tuile('abonnés Premium', nb(a.abonnes_premium)) +
-      tuile('veulent le VIP', nb(a.interets_vip)) +
-      tuile('veulent le Premium', nb(a.interets_premium)) +
       '</div>' + blocAReprendre(aReprendre);
 
     if (a.encaissement_ouvert) {
@@ -2105,10 +2115,10 @@
     } else {
       html += '<p class="note" style="border-color:var(--alerte)">' +
         verdict('alerte', 'Encaissement fermé') + '<br>' +
-        'Aucun agrégateur mobile money n\'est branché : les clés manquent dans ' +
-        'les secrets Supabase, et le paiement se déclare indisponible plutôt ' +
-        'que de laisser passer. Les deux chiffres qui parlent aujourd\'hui sont ' +
-        'les <strong>intentions</strong>, recueillies avant qu\'un encaissement existe.</p>';
+        // 0263 : la note parlait des « intentions », retirées avec leur table.
+        'Aucun paiement réel n\'a encore réussi. Paystack reste en mode test ' +
+        'jusqu\'au passage en réel, et un paiement d\'essai ne compte ni parmi ' +
+        'les abonnés ni dans les recettes.</p>';
     }
 
     return html + '</section>';
@@ -2807,20 +2817,49 @@
       '<div class="fiche-actions">' + action + '</div></div>';
   }
 
+  /*
+    0263 — une image, et les comptes qui l'ont déposée. `noms[i]` est le nom de
+    `profils[i]` : la fonction les aligne. On n'y bannit pas : une photo
+    partagée a souvent une explication ordinaire, et le compte qui inquiète
+    vraiment remonte déjà dans la liste de gauche, l'image partagée comptant
+    dans son score.
+  */
+  function ficheImageEnDouble(l) {
+    var comptes = (l.profils || []).map(function (id, i) {
+      var nom = (l.noms && l.noms[i]) || 'Compte';
+      return '<div class="fiche-tete"><span class="etiquette">' + ech(nom) + '</span>' +
+        '<button type="button" class="sobre petit" data-action="ecrire" data-profil="' + ech(id) +
+          '" data-nom="' + ech(nom) + '">Écrire</button></div>';
+    }).join('');
+
+    return '<div class="carte fiche">' +
+      '<p class="discret">' + nb(l.images) + ' ' + ech(accord(l.images, 'image', 'images')) +
+        ' sur ' + nb((l.profils || []).length) + ' comptes — vue ' + ech(ilYA(l.vue_le)) + '</p>' +
+      comptes + '</div>';
+  }
+
   async function chargerSuspects() {
     $('actualiserSuspects').disabled = true;
     var liste = $('listeSuspects');
     try {
-      var r = await sb.rpc('profils_a_regarder', { p_limite: 30 });
-      if (r.error) {
-        poserEtat('etatSuspects', 'critique', r.error.code === '42501'
-          ? "Ce compte n'est pas modérateur." : expliquerErreur(r.error.message));
+      var r = await Promise.all([
+        sb.rpc('profils_a_regarder', { p_limite: 30 }),
+        sb.rpc('images_en_double', { p_limite: 30 })
+      ]);
+      var enPanne = r[0].error || r[1].error;
+      if (enPanne) {
+        poserEtat('etatSuspects', 'critique', enPanne.code === '42501'
+          ? "Ce compte n'est pas modérateur." : expliquerErreur(enPanne.message));
         return;
       }
-      var lignes = r.data || [];
+      var lignes = r[0].data || [];
+      var doubles = r[1].data || [];
       liste.innerHTML = lignes.length
         ? lignes.map(ficheSuspect).join('')
         : '<p class="fiche-vide">Aucun profil à regarder.</p>';
+      $('listeImagesEnDouble').innerHTML = doubles.length
+        ? doubles.map(ficheImageEnDouble).join('')
+        : '<p class="fiche-vide">Aucune image sur deux comptes.</p>';
     } catch (cause) {
       poserEtat('etatSuspects', 'critique', String(cause));
     } finally {
@@ -2834,7 +2873,7 @@
     ligne d'état change. Dupliquer la fonction ferait diverger les deux textes
     d'erreur le jour où l'on en corrige un.
   */
-  ['listeSignalements', 'listeSuspects'].forEach(function (liste) {
+  ['listeSignalements', 'listeSuspects', 'listeImagesEnDouble'].forEach(function (liste) {
     $(liste).addEventListener('click', async function (e) {
       var bouton = e.target.closest('button[data-action="ecrire"]');
       if (!bouton) return;
